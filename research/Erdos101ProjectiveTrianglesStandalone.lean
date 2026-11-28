@@ -19,6 +19,12 @@ vertex triples with three four-point sides. For each such triple a nonsingular p
 map sends the corners to the standard triangle and all but any prescribed fraction of the
 original points to its strict interior. The map is finite on every original point.
 
+`Erdos101Horizon.four_directions` gives a second normalization, deleting exactly four
+collinear points. Four distinct slopes then support at most three points per line. For
+each pair of slopes, linearly many points lie on triple lines of both slopes. The six
+overlaps can have different point sets. At most `4n` of the original four-point lines
+are lost. `Erdos101Horizon.gap_iff` proves equivalence to the stated directional case.
+
 The proof groups lines by signs on a bounded random sample, uses the real chamber count
 to bound the number of groups and applies graph triangle removal to a dense group. The
 chamber computation includes Melchior's classical inequality (E. Melchior, Über Vielseite
@@ -1814,3 +1820,376 @@ theorem gap_iff : (type_of% @Erdos101.erdos_101) ↔ triangle_gap := by
     exact (Nat.cast_le.mpr upper).trans (Nat.floor_le (mul_nonneg dp.le (sq_nonneg _)))
 
 end Erdos101TriangleCore
+
+/- Every pair on almost every four-point line has many common rich neighbors. -/
+noncomputable section
+namespace Erdos101SideNeighbors
+open EuclideanGeometry Erdos101PlaneChambers Erdos101Melchior Erdos101SideTriangles
+open Erdos101SideReduction Erdos101SideCore Finset SimpleGraph TripartiteFromTriangles
+open scoped Classical
+
+def common (S : Finset ℝ²) (A : Finset Line) (p q : S) := univ.filter (fun x =>
+  (Erdos101SideTriangles.graph S A).Adj p x ∧ (Erdos101SideTriangles.graph S A).Adj q x)
+
+private theorem rich_adj {S : Finset ℝ²} {A : Finset Line} {L : Line} (proper : L∈determined S) (hl : L∈A)
+    {a b : S} (al : a.val∈L) (bl : b.val∈L) (ne : a≠b) : (Erdos101SideTriangles.graph S A).Adj a b :=
+  ⟨ne,(unique_line proper al bl (fun e => ne (Subtype.ext e))) ▸ hl⟩
+
+/-- Mark any pair on each line of a dense subfamily. Across these pairs,
+there are cubically many choices of a common neighbor along lines of the
+original family. -/
+theorem pair_mass {S : Finset ℝ²} {A B : Finset Line} (ba : B⊆A) (af : A⊆four S)
+    (a b : B → S) (al : ∀L,(a L).val∈L.val) (bl : ∀L,(b L).val∈L.val) (ab : ∀L,a L≠b L)
+    {θ : ℝ} (θp : 0<θ) (dense : θ*(S.card:ℝ)^2≤B.card) :
+    triangleRemovalBound (θ/9)*(S.card:ℝ)^3 ≤ ∑L : B,((common S A (a L) (b L)).card:ℝ) := by
+  have proper (L : B) := (mem_filter.mp (af (ba L.property))).1
+  have third (L : B) : ∃c : S,c.val∈L.val ∧ a L≠c ∧ b L≠c := by
+    let Q := onLine S L.val
+    have hq : Q.card=4 := (on_card S L.val).trans (mem_filter.mp (af (ba L.property))).2
+    have num := card_le_card_sdiff_add_card (s:=Q) (t:={a L,b L})
+    have two : ({a L,b L} : Finset S).card=2 := card_pair (ab L)
+    obtain ⟨c,hc⟩:=card_pos.mp (show 0<(Q\{a L,b L}).card by omega)
+    obtain ⟨cq,off⟩:=mem_sdiff.mp hc; simp only [mem_insert,mem_singleton] at off
+    exact ⟨c,mem_on.mp cq,fun e => off (.inl e.symm),fun e => off (.inr e.symm)⟩
+  choose c cl ac bc using third
+  have det (u v : B → S) (ul : ∀L,(u L).val∈L.val) (vl : ∀L,(v L).val∈L.val) (uv : ∀L,u L≠v L)
+      {L K : B} (e : u L=u K) (f : v L=v K) : L=K := by
+    apply Subtype.ext
+    exact (unique_line (proper L) (ul L) (vl L) (fun h => uv L (Subtype.ext h))).symm.trans
+      (unique_line (proper K) (e.symm ▸ ul K) (f.symm ▸ vl K) (fun h => uv L (Subtype.ext h)))
+  let record (L : B) := (a L,b L,c L)
+  let T := univ.image record
+  have unpack {x y z : S} (h : (x,y,z)∈T) : ∃L : B,a L=x ∧ b L=y ∧ c L=z := by
+    obtain ⟨L,_,eq⟩:=mem_image.mp h
+    exact ⟨L,congrArg Prod.fst eq,congrArg (fun u => u.2.1) eq,congrArg (fun u => u.2.2) eq⟩
+  have : ExplicitDisjoint T := by
+    constructor
+    · intro x y z x' h h'; obtain ⟨L,ax,by',cz⟩:=unpack h; obtain ⟨K,ak,bk,ck⟩:=unpack h'
+      exact ax.symm.trans ((congrArg a (det b c bl cl bc (by'.trans bk.symm) (cz.trans ck.symm))).trans ak)
+    · intro x y z y' h h'; obtain ⟨L,ax,by',cz⟩:=unpack h; obtain ⟨K,ak,bk,ck⟩:=unpack h'
+      exact by'.symm.trans ((congrArg b (det a c al cl ac (ax.trans ak.symm) (cz.trans ck.symm))).trans bk)
+    · intro x y z z' h h'; obtain ⟨L,ax,by',cz⟩:=unpack h; obtain ⟨K,ak,bk,ck⟩:=unpack h'
+      exact cz.symm.trans ((congrArg c (det a b al bl ab (ax.trans ak.symm) (by'.trans bk.symm))).trans ck)
+  have inj : Function.Injective record := fun _ _ eq => det a b al bl ab (congrArg Prod.fst eq) (congrArg (fun u => u.2.1) eq)
+  have size : T.card=B.card := by simp [T,card_image_of_injective _ inj]
+  have far : (TripartiteFromTriangles.graph T).FarFromTriangleFree (θ/9) := by
+    apply farFromTriangleFree; push_cast; rw [size]
+    calc _ = θ*(S.card:ℝ)^2 := by simp only [Fintype.card_coe]; ring
+         _ ≤ _ := dense
+  let C := (TripartiteFromTriangles.graph T).cliqueFinset 3
+  let panels (L : B) := (common S A (a L) (b L)).image (fun z => toTriangle (a L,b L,z))
+  have cover : C⊆univ.biUnion panels := by
+    intro t ht; obtain ⟨i,j,k,hij,hik,hjk,rfl⟩:=SimpleGraph.is3Clique_iff.mp (mem_cliqueFinset_iff.mp ht)
+    obtain ⟨x,y,z,he,hxy,hxz,hyz⟩:=graph_triple hij hik hjk
+    obtain ⟨w,hw⟩:=Graph.in₀₁_iff.mp hxy; obtain ⟨L,ax,by',_⟩:=unpack hw
+    obtain ⟨w',hw'⟩:=Graph.in₀₂_iff.mp hxz; obtain ⟨I,ai,_,ci⟩:=unpack hw'
+    obtain ⟨w'',hw''⟩:=Graph.in₁₂_iff.mp hyz; obtain ⟨J,_,bj,cj⟩:=unpack hw''
+    refine mem_biUnion.mpr ⟨L,mem_univ _,mem_image.mpr ⟨z,mem_filter.mpr ⟨mem_univ _,?_,?_⟩,?_⟩⟩
+    · rw [ax,←ai,←ci]; exact rich_adj (proper I) (ba I.property) (al I) (cl I) (ac I)
+    · rw [by',←bj,←cj]; exact rich_adj (proper J) (ba J.property) (bl J) (cl J) (bc J)
+    · rw [ax,by']; ext v
+      simpa only [toTriangle_apply,mem_insert,mem_singleton] using Finset.ext_iff.mp he v
+  have upper : C.card≤∑L : B,(common S A (a L) (b L)).card :=
+    ((card_le_card cover).trans card_biUnion_le).trans (sum_le_sum (fun _ _ => card_image_le))
+  have lower : triangleRemovalBound (θ/9)*(S.card:ℝ)^3 ≤ C.card := by
+    apply le_trans _ far.le_card_cliqueFinset
+    apply mul_le_mul_of_nonneg_left _ (triangleRemovalBound_pos (by positivity : 0<θ/9)).le
+    have nums : S.card ≤ Fintype.card (S ⊕ S ⊕ S) := by simp only [Fintype.card_sum,Fintype.card_coe]; omega
+    exact_mod_cast Nat.pow_le_pow_left nums 3
+  exact lower.trans (by exact_mod_cast upper)
+
+end Erdos101SideNeighbors
+
+/- Quantitative pairwise extensions off a selected four-point line. -/
+noncomputable section
+namespace Erdos101SideNeighbors
+open EuclideanGeometry Erdos101PlaneChambers Erdos101Melchior Erdos101SideTriangles
+open Erdos101SideReduction Erdos101SideCore Finset SimpleGraph
+open scoped Classical
+
+def exterior (S : Finset ℝ²) (A : Finset Line) (L : Line) (p q : S) := (common S A p q)\onLine S L
+
+def poor (S : Finset ℝ²) (A : Finset Line) (c : ℝ) := A.filter (fun L =>
+  ∃p q : S, p.val∈L ∧ q.val∈L ∧ p≠q ∧ ((exterior S A L p q).card:ℝ)<c*S.card)
+
+/-- Given any tolerance, all but that tolerance times n² lines have
+linearly many exterior common neighbors for *each* of their six pairs. -/
+theorem few_poor (θ : ℝ) (tp : 0<θ) : ∃c : ℝ, 0<c ∧ ∃N : ℕ, ∀S : Finset ℝ², N≤S.card →
+    ∀A⊆four S, ((poor S A c).card:ℝ)<θ*(S.card:ℝ)^2 := by
+  let t:=triangleRemovalBound (θ/9)
+  have pos : 0<t := triangleRemovalBound_pos (by positivity)
+  obtain ⟨N,hN⟩:=exists_nat_ge (16/t)
+  refine ⟨t/2,by positivity,max 1 N,?_⟩
+  intro S big A af; by_contra! dense
+  let B:=poor S A (t/2)
+  have small (L : B) := (mem_filter.mp L.property).2
+  choose a b al bl ab bound using small
+  have npos : (0:ℝ)<S.card := by exact_mod_cast (show 0<S.card from (le_max_left ..).trans big)
+  have mass:=pair_mass (B:=B) (A:=A) (filter_subset ..) af a b al bl ab tp dense
+  have each (L : B) : ((common S A (a L) (b L)).card:ℝ) ≤ t/2*S.card+4 := by
+    have h := card_le_card_sdiff_add_card (s:=common S A (a L) (b L)) (t:=onLine S L.val)
+    rw [on_card,(mem_filter.mp (af (mem_filter.mp L.property).1)).2] at h
+    have hc : ((common S A (a L) (b L)).card:ℝ) ≤ (exterior S A L.val (a L) (b L)).card+(4:ℝ) := by exact_mod_cast h
+    have low:=bound L; linarith
+  have num : (B.card:ℝ)≤(S.card:ℝ)^2 := by exact_mod_cast (card_le_card ((filter_subset ..).trans af) : B.card≤(four S).card).trans (four_le_square S)
+  have sum : (∑L : B,((common S A (a L) (b L)).card:ℝ))≤(S.card:ℝ)^2*(t/2*S.card+4) := calc
+    _ ≤ ∑ _L : B,(t/2*S.card+4) := sum_le_sum (fun L _ => each L)
+    _ = (B.card:ℝ)*(t/2*S.card+4) := by simp [mul_add]
+    _ ≤ _ := mul_le_mul_of_nonneg_right num (by positivity)
+  have nbound : 16/t≤S.card := hN.trans (by exact_mod_cast (le_max_right ..).trans big)
+  have scale:=mul_le_mul_of_nonneg_right ((div_le_iff₀ pos).mp nbound) (sq_nonneg (S.card:ℝ))
+  change t*(S.card:ℝ)^3≤_ at mass
+  nlinarith only [mass,sum,scale,sq_pos_of_pos npos]
+
+def well (S : Finset ℝ²) (A : Finset Line) (c : ℝ) := A\poor S A c
+
+theorem well_pairs {S : Finset ℝ²} {A : Finset Line} {c : ℝ} {L : Line} (hl : L∈well S A c)
+    {p q : S} (pl : p.val∈L) (ql : q.val∈L) (ne : p≠q) : c*S.card≤(exterior S A L p q).card := by
+  by_contra! h; exact (mem_sdiff.mp hl).2 (mem_filter.mpr ⟨(mem_sdiff.mp hl).1,p,q,pl,ql,ne,h⟩)
+
+theorem many_well (δ : ℝ) (dp : 0<δ) : ∃c : ℝ,0<c ∧ ∃N : ℕ, ∀S : Finset ℝ²,N≤S.card →
+    ∀A⊆four S,δ*(S.card:ℝ)^2≤A.card → δ*(S.card:ℝ)^2/2≤(well S A c).card := by
+  obtain ⟨c,cp,N,few⟩:=few_poor (δ/2) (by positivity)
+  refine ⟨c,cp,N,?_⟩; intro S big A af dense
+  have part : (A.card:ℝ) ≤ (well S A c).card+((poor S A c).card:ℝ) := by exact_mod_cast (card_le_card_sdiff_add_card (s:=A) (t:=poor S A c))
+  have low:=few S big A af; nlinarith only [dense,low,part]
+
+end Erdos101SideNeighbors
+
+/- Lines through points of a prescribed horizon become parallel lines
+of four specified slopes. -/
+noncomputable section
+namespace Erdos101Horizon
+open EuclideanGeometry Erdos101PlaneChambers Erdos101Melchior Erdos101SideProjective Erdos101SideMap Finset
+open scoped Classical Matrix
+
+def axis (i : Fin 2) : Weight := if i=0 then ![0,1,0] else ![0,0,1]
+def oneForm : Weight := ![1,0,0]
+def chart (a b : ℝ²) (i : Fin 2) : Mat := ![normal a b-oneForm-axis i,oneForm,axis i]
+def height (a b p : ℝ²) := ev p (normal a b)
+def level (k : ℝ) (z : ℝ²) := z 1-k*z 0
+
+theorem chart_unit {a b : ℝ²} {i : Fin 2} (ne : a i≠b i) : (chart a b i).det≠0 := by
+  rw [Matrix.det_fin_three]
+  fin_cases i
+  · change a 0≠b 0 at ne
+    simpa [chart,oneForm,axis,normal,sub_eq_zero] using ne.symm
+  · change a 1≠b 1 at ne
+    simp [chart,oneForm,axis,normal]; intro eq; apply ne; linarith
+
+@[simp] theorem axis_eval (p : ℝ²) (i : Fin 2) : ev p (axis i)=p i := by fin_cases i <;> simp [axis,ev_apply]
+@[simp] theorem one_eval (p : ℝ²) : ev p oneForm=1 := by simp [oneForm,ev_apply]
+@[simp] theorem chart_den (a b p : ℝ²) (i : Fin 2) : denominator (chart a b i) p=height a b p := by
+  unfold denominator; rw [Fin.sum_univ_three,column_apply,column_apply,column_apply]
+  change ev p (normal a b-oneForm-axis i)+ev p oneForm+ev p (axis i)=ev p (normal a b)
+  simp; ring
+
+@[simp] theorem chart_level (a b p : ℝ²) (i : Fin 2) (k : ℝ) :
+    level k (point (chart a b i) p)=(p i-k)/height a b p := by
+  change column (chart a b i) p 2 / denominator _ p-k*(column (chart a b i) p 1 / denominator _ p)=_
+  rw [chart_den,column_apply,column_apply]
+  change ev p (axis i)/_-k*(ev p oneForm/_)=_
+  rw [axis_eval,one_eval,sub_div]; ring
+
+/-- On the chosen horizon the selected affine coordinate is injective. -/
+theorem separates {a b p q : ℝ²} {i : Fin 2} (ne : a i≠b i) (pl : p∈line[ℝ,a,b]) (ql : q∈line[ℝ,a,b])
+    (eq : p i=q i) : p=q := by
+  obtain ⟨s,rfl⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp pl
+  obtain ⟨t,rfl⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp ql
+  have e : (s-t)*(b i-a i)=0 := by simp [AffineMap.lineMap_apply_module] at eq; linear_combination eq
+  have st := sub_eq_zero.mp ((mul_eq_zero.mp e).resolve_right (sub_ne_zero.mpr ne.symm))
+  rw [st]
+
+private theorem identity (a b p x y : ℝ²) (i : Fin 2) :
+    (x i-p i)*height a b y-(y i-p i)*height a b x=
+      (b i-a i)*ev y (normal p x)+(x i-y i)*height a b p := by
+  fin_cases i <;> simp [height,ev_apply,normal] <;> ring
+
+/-- In the new chart all joins to a horizon point `p` are the levels
+of the affine function `z₁ - pᵢ z₀`. The statement holds for every pair
+of finite points. -/
+theorem level_iff {a b p x y : ℝ²} {i : Fin 2} (ne : a i≠b i) (pl : p∈line[ℝ,a,b])
+    (xf : x∉line[ℝ,a,b]) (yf : y∉line[ℝ,a,b]) :
+    level (p i) (point (chart a b i) y)=level (p i) (point (chart a b i) x) ↔ y∈line[ℝ,p,x] := by
+  have ab : a≠b := fun e => ne (congrArg (fun z : ℝ² => z i) e)
+  have xnz : height a b x≠0 := fun h => xf ((on_line ab).mp h)
+  have ynz : height a b y≠0 := fun h => yf ((on_line ab).mp h)
+  have pz : height a b p=0 := (on_line ab).mpr pl
+  have px : p≠x := fun e => xf (e ▸ pl)
+  rw [chart_level,chart_level,div_eq_div_iff ynz xnz,←on_line px]
+  have id := identity a b p x y i; rw [pz,mul_zero,add_zero] at id
+  constructor
+  · intro e; have h : (b i-a i)*ev y (normal p x)=0 := by linarith only [id,e]
+    exact (mul_eq_zero.mp h).resolve_left (sub_ne_zero.mpr ne.symm)
+  · intro e; rw [e,mul_zero] at id; linarith only [id]
+
+end Erdos101Horizon
+
+/- Deleting four collinear points turns all their remaining incidences
+into triple fibers of four fixed real directions. -/
+noncomputable section
+namespace Erdos101Horizon
+open EuclideanGeometry Erdos101PlaneChambers Erdos101Melchior Erdos101SideProjective Erdos101SideMap
+open Erdos101SideReduction Erdos101SideCore Erdos101SideNeighbors Erdos101SideTriangles Erdos101SideTransport Finset
+open scoped Classical
+
+def off (S : Finset ℝ²) (L : Line) := S\incident S L
+@[simp] theorem off_iff {S : Finset ℝ²} {L : Line} {p : ℝ²} : p∈off S L ↔ p∈S ∧ p∉L := by simp [off,incident]; tauto
+
+def fiber (Q : Finset ℝ²) (d : ℝ) (z : ℝ²) := Q.filter (fun w => level d w=level d z)
+def simultaneous (Q : Finset ℝ²) (d e : ℝ) := Q.filter (fun z => (fiber Q d z).card=3 ∧ (fiber Q e z).card=3)
+
+private theorem finite_off {S : Finset ℝ²} {a b : ℝ²} {i : Fin 2} (ne : a i≠b i) {p : ℝ²}
+    (hp : p∈off S (line[ℝ,a,b])) : denominator (chart a b i) p≠0 := by
+  rw [chart_den]; exact fun e => (off_iff.mp hp).2 ((on_line (fun h => ne (congrArg (fun x : ℝ² => x i) h))).mp e)
+
+/-- Each fiber in a distinguished direction is exactly the set of finite
+points on the corresponding original line. One point was on the horizon. -/
+theorem fiber_count {S : Finset ℝ²} {a b p x : ℝ²} {i : Fin 2} (as' : a∈S) (bs : b∈S)
+    (ne : a i≠b i) (ps : p∈S) (pl : p∈line[ℝ,a,b]) (xf : x∈off S (line[ℝ,a,b])) :
+    (fiber ((off S (line[ℝ,a,b])).image (point (chart a b i))) (p i) (point (chart a b i) x)).card+1=mult S (line[ℝ,p,x]) := by
+  let L := line[ℝ,a,b]; let J := line[ℝ,p,x]; let U := off S L; let g := point (chart a b i)
+  have properL : L∈determined S := mem_determined.mpr ⟨a,as',b,bs,fun e => ne (congrArg (fun z : ℝ² => z i) e),rfl⟩
+  have properJ : J∈determined S := mem_determined.mpr ⟨p,ps,x,(off_iff.mp xf).1,fun e => (off_iff.mp xf).2 (e ▸ pl),rfl⟩
+  have separates' {y : ℝ²} (yp : y≠p) (yj : y∈J) (yl : y∈L) : False := by
+    have e : L=J := (unique_line properL pl yl yp.symm).symm.trans (unique_line properJ (left_mem_affineSpan_pair ..) yj yp.symm)
+    exact (off_iff.mp xf).2 ((congrArg (fun K : Line => x∈K) e).mpr (right_mem_affineSpan_pair ℝ p x))
+  have erased : incident U J=(incident S J).erase p := by
+    ext y; constructor
+    · intro hy; obtain ⟨yu,yj⟩:=mem_filter.mp hy; obtain ⟨ys,off'⟩:=off_iff.mp yu
+      exact mem_erase.mpr ⟨fun e => off' (e ▸ pl),mem_filter.mpr ⟨ys,yj⟩⟩
+    · intro hy; obtain ⟨yp,yh⟩:=mem_erase.mp hy; obtain ⟨ys,yj⟩:=mem_filter.mp yh
+      exact mem_filter.mpr ⟨off_iff.mpr ⟨ys,separates' yp yj⟩,yj⟩
+  have e : fiber (U.image g) (p i) (g x)=(incident U J).image g := by
+    ext w; constructor
+    · intro hw; obtain ⟨wq,same⟩:=mem_filter.mp hw; obtain ⟨y,yu,rfl⟩:=mem_image.mp wq
+      exact mem_image_of_mem _ (mem_filter.mpr ⟨yu,(level_iff ne pl (off_iff.mp xf).2 (off_iff.mp yu).2).mp same⟩)
+    · intro hw; obtain ⟨y,hy,rfl⟩:=mem_image.mp hw; obtain ⟨yu,yj⟩:=mem_filter.mp hy
+      exact mem_filter.mpr ⟨mem_image_of_mem _ yu,(level_iff ne pl (off_iff.mp xf).2 (off_iff.mp yu).2).mpr yj⟩
+  have inj : Set.InjOn g (U : Set ℝ²) := inj_on (chart_unit ne) (fun _ hp => finite_off ne hp)
+  change (fiber (U.image g) (p i) (g x)).card+1=_
+  rw [e,card_image_of_injOn (s:=incident U J) (inj.mono (coe_subset.mpr (filter_subset ..))),erased]
+  exact card_erase_add_one (mem_filter.mpr ⟨ps,left_mem_affineSpan_pair ..⟩)
+
+/-- A hypothetical dense example can lose just four points and acquire
+four distinct slopes. No line of any of these slopes has more than three
+points. For each of the six pairs of slopes, a positive fraction of all
+points simultaneously lie on triple lines of both slopes. -/
+theorem four_directions (δ : ℝ) (dp : 0<δ) : ∃c : ℝ,0<c ∧ ∃N : ℕ, ∀S : Finset ℝ², N≤S.card →
+    NonCollinearFor 5 (S : Set ℝ²) → δ*(S.card:ℝ)^2≤(linesWithPointsFor 4 (S : Set ℝ²)).ncard →
+    ∃Q : Finset ℝ²,Q.card+4=S.card ∧ NonCollinearFor 5 (Q : Set ℝ²) ∧
+      (linesWithPointsFor 4 (S : Set ℝ²)).ncard ≤ (linesWithPointsFor 4 (Q : Set ℝ²)).ncard+4*S.card ∧
+      ∃D : Finset ℝ,D.card=4 ∧ (∀d∈D,∀z∈Q,(fiber Q d z).card≤3) ∧
+        ∀d∈D,∀e∈D,d≠e → c*S.card≤(simultaneous Q d e).card := by
+  obtain ⟨c,cp,N,body⟩:=many_well δ dp
+  refine ⟨c,cp,max 1 N,?_⟩; intro S big cap dense; rw [←four_card] at dense
+  have npos : (0:ℝ)<S.card := by exact_mod_cast (show 0<S.card from (le_max_left ..).trans big)
+  have mass:=body S ((le_max_right ..).trans big) (four S) (Subset.refl _) dense
+  have pos : (0:ℝ)<(well S (four S) c).card := lt_of_lt_of_le (by positivity) mass
+  obtain ⟨L,hl⟩:=card_pos.mp (show 0<(well S (four S) c).card by exact_mod_cast pos)
+  have lf := (mem_sdiff.mp hl).1; obtain ⟨prop,rich⟩:=mem_filter.mp lf
+  obtain ⟨a,as',b,bs,ab,rfl⟩:=mem_determined.mp prop
+  obtain ⟨i,di⟩ : ∃i : Fin 2,a i≠b i := by by_contra! eq; exact ab (by ext j; exact eq j)
+  let L := line[ℝ,a,b]; let U:=off S L; let g:=point (chart a b i); let Q:=U.image g
+  let D:=(incident S L).image (fun v => v i)
+  have finite (p) (hp : p∈U) := finite_off di hp
+  have us : U⊆S := sdiff_subset
+  have capU := NonCollinearFor.subset (coe_subset.mpr us) cap
+  obtain ⟨sizes,capQ,counts,_⟩:=invariants (chart_unit di) finite capU
+  have split : U.card+4=S.card := (congrArg (U.card+·) rich).symm.trans (card_sdiff_add_card_eq_card (filter_subset ..))
+  have lost : (S\U).card=4 := by rw [card_sdiff_of_subset us]; omega
+  have dinj : Set.InjOn (fun v : ℝ² => v i) (incident S L : Set ℝ²) :=
+    fun _ hx _ hy eq => separates di (mem_filter.mp hx).2 (mem_filter.mp hy).2 eq
+  refine ⟨Q,sizes ▸ split,capQ,?_,D,(card_image_of_injOn dinj).trans rich,?_,?_⟩
+  · rw [←four_card,←four_card]; change (four S).card≤(four (U.image (point (chart a b i)))).card+4*S.card
+    rw [counts,←lost]; exact total_loss us
+  · intro d hd z hz; obtain ⟨p,hp,rfl⟩:=mem_image.mp hd; obtain ⟨x,hx,rfl⟩:=mem_image.mp hz
+    obtain ⟨ps,pl⟩:=mem_filter.mp hp
+    have cnt:=fiber_count as' bs di ps pl hx; have lim:=capped (a:=p) (b:=x) cap
+    change (fiber Q (p i) (g x)).card+1=mult S (line[ℝ,p,x]) at cnt
+    change (fiber Q (p i) (g x)).card≤3; omega
+  · intro d hd e he de; obtain ⟨p,hp,rfl⟩:=mem_image.mp hd; obtain ⟨q,hq,rfl⟩:=mem_image.mp he
+    obtain ⟨ps,pl⟩:=mem_filter.mp hp; obtain ⟨qs,ql⟩:=mem_filter.mp hq
+    let pp : S:=⟨p,ps⟩; let qq : S:=⟨q,qs⟩
+    have pq : pp≠qq := fun h => de (congrArg (fun z : S => z.val i) h)
+    let E:=exterior S (four S) L pp qq
+    have bound:=well_pairs hl (p:=pp) (q:=qq) pl ql pq
+    have inside {x : S} (hx : x∈E) : x.val∈U := off_iff.mpr ⟨x.property,fun h => (mem_sdiff.mp hx).2 (mem_on.mpr h)⟩
+    let image (x : S) := g x.val
+    have inj : Set.InjOn image (E : Set S) := fun _ xh _ yh h => Subtype.ext (inj_on (chart_unit di) finite (inside xh) (inside yh) h)
+    have cover : E.image image ⊆ simultaneous Q (p i) (q i) := by
+      intro z hz; obtain ⟨x,hx,rfl⟩:=mem_image.mp hz
+      have adj:=(mem_filter.mp (mem_sdiff.mp hx).1).2
+      have left:=fiber_count as' bs di ps pl (inside hx)
+      have right:=fiber_count as' bs di qs ql (inside hx)
+      have szp : mult S (line[ℝ,p,x.val])=4 := (mem_filter.mp adj.1.2).2
+      have szq : mult S (line[ℝ,q,x.val])=4 := (mem_filter.mp adj.2.2).2
+      rw [szp] at left; rw [szq] at right
+      change (fiber Q (p i) (image x)).card+1=4 at left
+      change (fiber Q (q i) (image x)).card+1=4 at right
+      exact mem_filter.mpr ⟨mem_image_of_mem _ (inside hx),by omega,by omega⟩
+    have card : E.card≤(simultaneous Q (p i) (q i)).card := (card_image_of_injOn inj).symm.le.trans (card_le_card cover)
+    exact bound.trans (by exact_mod_cast card)
+
+end Erdos101Horizon
+
+/- Equivalence with the restriction to four directions with many triple fibers. -/
+noncomputable section
+namespace Erdos101Horizon
+open EuclideanGeometry Erdos101SideReduction Erdos101SideCore Finset Filter Asymptotics
+open scoped Classical Topology
+
+def directional_gap : Prop := ∀c ε : ℝ,0<c → 0<ε → ∃N : ℕ,∀Q : Finset ℝ²,N≤Q.card →
+  NonCollinearFor 5 (Q : Set ℝ²) → ∀D : Finset ℝ,D.card=4 →
+    (∀d∈D,∀z∈Q,(fiber Q d z).card≤3) →
+    (∀d∈D,∀e∈D,d≠e → c*Q.card≤(simultaneous Q d e).card) →
+    ((linesWithPointsFor 4 (Q : Set ℝ²)).ncard:ℝ)<ε*(Q.card:ℝ)^2
+
+/-- A uniform subquadratic estimate only for the specified four directions
+already implies the full conjecture. Each direction can depend on the set. -/
+theorem gap_iff : (type_of% @Erdos101.erdos_101) ↔ directional_gap := by
+  constructor
+  · intro full c ε _ ep
+    obtain ⟨N,hN⟩:=eventually_atTop.mp (full.bound (show 0<ε/2 by positivity))
+    refine ⟨max 1 N,?_⟩; intro Q big cap _ _ _ _
+    have qp : (0:ℝ)<Q.card := by exact_mod_cast (show 0<Q.card from (le_max_left ..).trans big)
+    have upper:=hN _ ((le_max_right ..).trans big)
+    change ‖(Erdos101.numLinesWithFourPointMax Q.card:ℝ)‖≤ε/2*‖(Q.card:ℝ)^2‖ at upper
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _),Real.norm_of_nonneg (sq_nonneg _)] at upper
+    have cnt : (linesWithPointsFor 4 (Q : Set ℝ²)).ncard≤Erdos101.numLinesWithFourPointMax Q.card := by
+      apply le_csSup
+      · refine ⟨Q.card^2,?_⟩; rintro _ ⟨U,sz,finite,_,rfl⟩
+        let S:=finite.toFinset; have e : (S : Set ℝ²)=U := finite.coe_toFinset
+        have sc : S.card=Q.card := (Set.ncard_eq_toFinset_card U finite).symm.trans sz
+        rw [←e,←four_card,←sc]; exact four_le_square S
+      · exact ⟨(Q : Set ℝ²),Set.ncard_coe_finset _,Q.finite_toSet,cap,rfl⟩
+    have h : ((linesWithPointsFor 4 (Q : Set ℝ²)).ncard:ℝ)≤Erdos101.numLinesWithFourPointMax Q.card := by exact_mod_cast cnt
+    nlinarith only [h,upper,mul_pos ep (sq_pos_of_pos qp)]
+  · intro test; apply IsLittleO.of_bound; intro δ dp
+    obtain ⟨c,cp,N,extract⟩:=four_directions δ dp
+    obtain ⟨P,small⟩:=test c (δ/2) cp (by positivity)
+    obtain ⟨K,hK⟩:=exists_nat_ge (8/δ)
+    filter_upwards [eventually_ge_atTop (max N (max K (P+4)))] with n hn
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _),Real.norm_of_nonneg (sq_nonneg _)]
+    have upper : Erdos101.numLinesWithFourPointMax n≤⌊δ*(n:ℝ)^2⌋₊ := by
+      apply csSup_le'; rintro _ ⟨U,size,finite,cap,rfl⟩
+      let S:=finite.toFinset; have e : (S : Set ℝ²)=U := finite.coe_toFinset
+      have sz : S.card=n := (Set.ncard_eq_toFinset_card U finite).symm.trans size
+      apply Nat.le_floor; by_contra! many
+      obtain ⟨Q,sizes,qcap,loss,D,four,three,both⟩:=extract S (sz ▸ (le_max_left ..).trans hn) (e ▸ cap)
+        (by simpa only [sz,e] using many.le)
+      have enough : P+4≤n := (le_max_right ..).trans ((le_max_right ..).trans hn)
+      rw [sz] at sizes
+      have qn : (Q.card:ℝ)≤n := by exact_mod_cast (show Q.card≤n by omega)
+      have valid (d hd l hl ne) : c*Q.card≤(simultaneous Q d l).card :=
+        (mul_le_mul_of_nonneg_left (sz ▸ qn) cp.le).trans (both d hd l hl ne)
+      have less:=small Q (by omega) qcap D four three valid
+      have bnd : 8/δ≤n := hK.trans (by exact_mod_cast (le_max_left ..).trans ((le_max_right ..).trans hn))
+      have ln:=mul_le_mul_of_nonneg_right ((div_le_iff₀ dp).mp bnd) (Nat.cast_nonneg n : (0:ℝ)≤n)
+      rw [sz,e] at loss
+      have lr : ((linesWithPointsFor 4 U).ncard:ℝ)≤(linesWithPointsFor 4 (Q : Set ℝ²)).ncard+4*(n:ℝ) := by exact_mod_cast loss
+      have qr := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (Nat.cast_nonneg _) qn 2) dp.le
+      nlinarith only [many,less,lr,qr,ln]
+    exact (Nat.cast_le.mpr upper).trans (Nat.floor_le (mul_nonneg dp.le (sq_nonneg _)))
+
+end Erdos101Horizon
